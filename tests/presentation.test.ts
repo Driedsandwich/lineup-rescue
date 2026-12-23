@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { comparePlans, evidenceValue, recoveryAdvice, rescuePayload, runningOrder, sampleForMode } from "../src/lib/presentation";
+import { comparePlans, evidenceValue, recoveryAdvice, rescuePayload, runningOrder, sampleForMode, plannerLabel } from "../src/lib/presentation";
 import { requestRescue } from "../src/lib/rescue-client";
 import { requestSchema, scenarioSchema, type Plan } from "../src/lib/contracts";
 import { POST } from "../src/app/api/rescue/route";
@@ -92,5 +92,17 @@ describe("client request and recovery flow", () => {
     await expect(requestRescue("qloo", sampleForMode("mock"), {}, transport)).rejects.toThrow("503");
     expect(recoveryAdvice(429, null)).toContain("10 minutes");
     expect(recoveryAdvice(413, null)).toContain("64 KiB");
+  });
+});
+
+describe("plannerLabel", () => {
+  it("names the planner that is configured before a run", () => {
+    expect(plannerLabel({ qloo: "live", llm: "mock" })).toBe("deterministic sample");
+    expect(plannerLabel({ qloo: "live", llm: "live" })).toBe("live LLM, fixed rules as backup");
+  });
+  it("follows what the last result actually used", () => {
+    expect(plannerLabel({ qloo: "live", llm: "live" }, "live")).toBe("live LLM");
+    expect(plannerLabel({ qloo: "live", llm: "live" }, "fallback")).toBe("fixed rules (LLM plan not used)");
+    expect(plannerLabel({ qloo: "live", llm: "live" }, "mock")).toBe("deterministic sample");
   });
 });

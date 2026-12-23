@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { RescueResponse, Scenario } from "../lib/contracts";
 import { filterCandidates } from "../lib/agent/constraints";
-import { comparePlans, runningOrder, sampleForMode, type ProviderStatus } from "../lib/presentation";
+import { comparePlans, runningOrder, sampleForMode, type ProviderStatus, plannerLabel } from "../lib/presentation";
 import { requestRescue } from "../lib/rescue-client";
 import ScenarioEditor from "./scenario-editor";
 import ResultPanel from "./result-panel";
@@ -77,7 +77,7 @@ export default function RescueForm({ initialStatus }: { initialStatus: ProviderS
       <div><p className="eyebrow"><span className="signal-dot" /> Cancellation response / {scenario.festival_name}</p><h1 id="hero-title">Keep the night{" "}<br /><em>on the bill.</em></h1><p className="hero-copy">One empty slot. A phone list you can actually book.{" "}<br />Find the audience fit, then rebuild the running order.</p></div>
       <aside className="incident"><div className="split"><span className="eyebrow">Open slot</span><span className="chip danger">Cancelled</span></div><h2>{scenario.cancelled_act.name}</h2><p className="mono">{scenario.cancelled_act.slot}</p><div className="incident-footer"><span>{scenario.city}</span><span>{scenario.date}</span></div></aside>
     </section>
-    <div className="source-bar"><div><span className={`chip ${status.qloo === "mock" ? "warning" : "good"}`}>{status.qloo === "mock" ? "Sample data" : "Live Qloo"}</span><span>{status.qloo === "mock" ? "Fictional acts · synthetic affinity" : "Real artist names · fictional festival and logistics"}</span></div><span className="mono">Planner / {status.llm === "mock" ? "deterministic sample" : "live LLM"}</span></div>
+    <div className="source-bar"><div><span className={`chip ${status.qloo === "mock" ? "warning" : "good"}`}>{status.qloo === "mock" ? "Sample data" : "Live Qloo"}</span><span>{status.qloo === "mock" ? "Fictional acts · synthetic affinity" : "Real artist names · fictional festival and logistics"}</span></div><span className="mono">Planner / {plannerLabel(status, results.qloo?.llm)}</span></div>
     {statusError && <p className="notice">Status refresh unavailable. Showing the server’s initial mode; each result reports its actual source.</p>}
     {status.qloo === "live" && <p className="notice">Fictional scenario for demonstration. Artist names are used only to look up public taste data; no real cancellation or booking is implied.</p>}
     <section className="operations" aria-labelledby="order-title">

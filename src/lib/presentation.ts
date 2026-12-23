@@ -1,8 +1,14 @@
 import sample from "../../samples/scenario.json";
 import liveSample from "../../samples/scenario.live.json";
-import type { Plan, RescueRequest, Scenario } from "./contracts";
+import type { Plan, RescueRequest, RescueResponse, Scenario } from "./contracts";
 
 export type ProviderStatus = { qloo: "live" | "mock"; llm: "live" | "mock" };
+/** Before a run, name the configured planner. After one, name what the result actually used. */
+export function plannerLabel(status: ProviderStatus, used?: RescueResponse["llm"]): string {
+  if (used === "fallback") return "fixed rules (LLM plan not used)";
+  if (used === "live") return "live LLM";
+  return (used ?? status.llm) === "mock" ? "deterministic sample" : "live LLM, fixed rules as backup";
+}
 export function sampleForMode(mode: ProviderStatus["qloo"]): Scenario {
   return structuredClone(mode === "live" ? liveSample : sample);
 }
