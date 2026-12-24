@@ -99,3 +99,19 @@ it("renders fallback as a calm status notice with plans and model timings", asyn
     expect(html).not.toContain("synthetic provider failure");
   }
 });
+
+it("labels a sample run and a rejected Qloo key as what they are", async () => {
+  const page = renderToStaticMarkup(createElement(RescueForm, { initialStatus: { qloo: "mock", llm: "mock" } }));
+  expect(page).toContain("No language model is connected");
+  const scenario = sampleForMode("mock");
+  const props = { cancelledActName: scenario.cancelled_act.name, differences: [], busy: false, pendingChoices: false, resolutions: {}, choose: () => {}, rerun: () => {} };
+  const baseline = await runAgent({ mode: "baseline", scenario }, new AbortController().signal);
+  expect(renderToStaticMarkup(createElement(ResultPanel, { ...props, result: baseline }))).toContain("not a live model comparison");
+  const rejected = { ...baseline, mode: "qloo" as const, data_source: "live" as const, llm: "fallback" as const,
+    trace: [{ tool: "fallback", params: { reason: "qloo_key" }, status: "ok" as const, result_count: 0, ms: 0 }] };
+  const html = renderToStaticMarkup(createElement(ResultPanel, { ...props, result: rejected }));
+  expect(html).toContain("No audience evidence");
+  expect(html).toContain("Taste source / none");
+  expect(html).not.toContain("Qloo evidence</span>");
+  expect(html).not.toContain("run again to try for a model answer");
+});

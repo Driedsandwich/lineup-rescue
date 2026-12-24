@@ -53,6 +53,8 @@ export class ToolContext {
   readonly resolutions = new Map<string, Resolution>();
   readonly rankings: Ranking[] = [];
   readonly heats = new Map<string, Heat[]>();
+  /** Qloo answered a name lookup with 401 or 403: the key or its host is wrong, so retrying cannot help. */
+  keyRejected = false;
   private calls = 0;
   constructor(readonly request: RescueRequest, readonly qloo: Qloo, readonly signal: AbortSignal, readonly trace: Trace[] = []) {
     this.filtered = filterCandidates(request.scenario.candidates);
@@ -96,6 +98,7 @@ export class ToolContext {
               // Search's documented 404 means no matching entities, not a guessed ID.
               if (error instanceof QlooError && error.code === "http" && error.status === 404) entities = [];
               else {
+                if (error instanceof QlooError && (error.status === 401 || error.status === 403)) this.keyRejected = true;
                 const resolution: Resolution = { name: act, status: "lookup_failed", entities: [] };
                 this.resolutions.set(act, resolution);
                 return resolution;

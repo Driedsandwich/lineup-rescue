@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { RescueResponse, Scenario } from "../lib/contracts";
 import { filterCandidates } from "../lib/agent/constraints";
-import { comparePlans, runningOrder, sampleForMode, type ProviderStatus, plannerLabel } from "../lib/presentation";
+import { comparePlans, runningOrder, sampleForMode, type ProviderStatus, audienceSource, plannerLabel, privacyNote } from "../lib/presentation";
 import { requestRescue } from "../lib/rescue-client";
 import ScenarioEditor from "./scenario-editor";
 import ResultPanel from "./result-panel";
@@ -72,12 +72,13 @@ export default function RescueForm({ initialStatus }: { initialStatus: ProviderS
   }
   const filtered = filterCandidates(scenario.candidates);
   const differences = results.qloo && results.baseline && !pendingChoices ? comparePlans(results.qloo.plans, results.baseline.plans) : [];
+  const noAudience = !!results.qloo && audienceSource(results.qloo) === "none";
   return <>
     <section className="hero" aria-labelledby="hero-title">
       <div><p className="eyebrow"><span className="signal-dot" /> Cancellation response / {scenario.festival_name}</p><h1 id="hero-title">Keep the night{" "}<br /><em>on the bill.</em></h1><p className="hero-copy">One empty slot. A phone list you can actually book.{" "}<br />Find the audience fit, then rebuild the running order.</p></div>
       <aside className="incident"><div className="split"><span className="eyebrow">Open slot</span><span className="chip danger">Cancelled</span></div><h2>{scenario.cancelled_act.name}</h2><p className="mono">{scenario.cancelled_act.slot}</p><div className="incident-footer"><span>{scenario.city}</span><span>{scenario.date}</span></div></aside>
     </section>
-    <div className="source-bar"><div><span className={`chip ${status.qloo === "mock" ? "warning" : "good"}`}>{status.qloo === "mock" ? "Sample data" : "Live Qloo"}</span><span>{status.qloo === "mock" ? "Fictional acts · synthetic affinity" : "Real artist names · fictional festival and logistics"}</span></div><span className="mono">Planner / {plannerLabel(status, results.qloo?.llm)}</span></div>
+    <div className="source-bar"><div><span className={`chip ${status.qloo === "mock" || noAudience ? "warning" : "good"}`}>{status.qloo === "mock" ? "Sample data" : noAudience ? "No Qloo data" : "Live Qloo"}</span><span>{status.qloo === "mock" ? "Fictional acts · synthetic affinity" : "Real artist names · fictional festival and logistics"}</span></div><span className="mono">Planner / {plannerLabel(status, results.qloo?.llm)}</span></div>
     {statusError && <p className="notice">Status refresh unavailable. Showing the server’s initial mode; each result reports its actual source.</p>}
     {status.qloo === "live" && <p className="notice">Fictional scenario for demonstration. Artist names are used only to look up public taste data; no real cancellation or booking is implied.</p>}
     <section className="operations" aria-labelledby="order-title">
@@ -93,7 +94,7 @@ export default function RescueForm({ initialStatus }: { initialStatus: ProviderS
         <ScenarioEditor scenario={scenario} edit={edit} busy={busy !== null} />
       </section>
       <div className="run-console"><div><span className="eyebrow">03 / Rebuild the night</span><p>Two audiences. One feasible shortlist.</p><small>Also tests promoting an act already on the bill.</small></div><div className="actions"><button className="primary" type="submit" disabled={busy !== null}>Rescue with Qloo <span aria-hidden="true">↗</span></button><button type="submit" disabled={busy !== null} onClick={event => { event.preventDefault(); if (event.currentTarget.form?.reportValidity()) void run("baseline"); }}>Compare with LLM-only</button></div></div>
-      <p id="privacy" className="privacy">Public act names only. No personal data. Notes go to the live language model, never to Qloo. Nothing is booked, sent or published.</p>
+      <p id="privacy" className="privacy">{privacyNote(status.llm)}</p>
     </form>
     <div className={`progress ${busy ? "is-running" : ""}`} role="status" aria-live="polite" aria-atomic="true"><span className="signal-dot" /><span>{busy ? `${busy === "baseline" ? progress === 0 ? "LLM-only · Filtering the phone list" : "LLM-only · Drafting without audience evidence" : stages[progress]}… Up to 50 seconds per run.` : error ? "Run stopped. Your inputs are preserved." : results.qloo ? "Plans ready for review. No replacement is confirmed." : "Ready when you are."}</span>{busy && <small>Progress is a time-based guide, not a server trace. A comparison can take two runs.</small>}</div>
     {error && <div role="alert" className="error"><strong>Could not complete the run</strong><p>{error}</p></div>}

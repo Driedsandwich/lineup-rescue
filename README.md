@@ -2,7 +2,7 @@
 
 **Audience evidence for the night a headliner cancels.**
 
-**Live demo:** https://lineup-rescue.vercel.app (live Qloo data and a live model; no login, free until the end of the Judging Period).
+**Live demo:** https://lineup-rescue.vercel.app (sample data: fictional acts, synthetic affinities and a fixed-rule planner; no login). To run it on real Qloo data and a live model, [use your own keys](#run-it-with-your-own-keys).
 
 A festival booker has a short list of acts who can make it. The difficult decision is which replacement fits both the audience who came for the cancelled act and the audience for the rest of the bill. A plausible artist name from a language model is not evidence of that fit.
 
@@ -63,7 +63,7 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`. No keys or environment file are required for the complete synthetic demo. Direct dependencies are pinned and the lockfile fixes the tree. Next.js telemetry is disabled by the npm scripts.
+Open `http://localhost:3000`. This is the sample demo, the same as the hosted one: no keys or environment file are required. Direct dependencies are pinned and the lockfile fixes the tree. Next.js telemetry is disabled by the npm scripts.
 
 For production:
 
@@ -72,12 +72,38 @@ npm run build
 npm start
 ```
 
-Provide credentials through the host's secret manager or process environment, never through the browser or committed files. `.env.example` documents variable names; creating an environment file is optional and unnecessary for mock mode.
+### Run it with your own keys
+
+1. Get the keys. The two are independent; either one works alone, and the other half stays on sample behaviour.
+   - **Qloo**: Qloo issues keys on request; see [Qloo's onboarding page](https://docs.qloo.com/reference/api-onboarding). Keys for the 2026 hackathon worked only on `https://hackathon.api.qloo.com` and were due to be deactivated after it closed.
+   - **Anthropic**: create one in the [Claude Console](https://platform.claude.com/settings/keys).
+2. Copy the template and fill in your copy. Git ignores `.env.local`.
+
+   ```sh
+   cp .env.example .env.local
+   ```
+
+   Set `QLOO_API_KEY` and `ANTHROPIC_API_KEY`, and set `QLOO_BASE_URL` to the host your Qloo key was issued for. Leave `QLOO_MODE` and `LLM_MODE` empty.
+3. Restart `npm run dev` and open `http://localhost:3000/api/status`. It shows `live` for each key that is set. That only means a key is present, so run one rescue and read the labels on the result.
+
+On your own Vercel project, add the same names under Settings → Environment Variables and redeploy. Never put keys in the browser or in committed files.
+
+**You pay for your own keys.** A rescue sends about 17 Qloo requests for an eight-act list and usually two or three model turns; a comparison adds another model run. The run limits below are per server instance and are not a spending cap. Set a spend limit in the Claude Console and check your Qloo plan first. If you host it publicly without a login, every visitor uses your quota.
+
+| Keys | What you get |
+| --- | --- |
+| None | Sample acts, synthetic affinities, fixed-rule planner. |
+| Anthropic key refused | Plans from fixed rules, labelled as such, with the same Qloo or sample evidence. |
+| Qloo key refused (HTTP 401 or 403) | Plans from fixed rules with no audience evidence, labelled as such. The result says to check `QLOO_API_KEY` and `QLOO_BASE_URL`. |
+
+The refused-key rows were checked with invalid keys. The app ran on real keys during the hackathon, against the hackathon host only; other Qloo hosts have not been tested.
+
+### Environment variables
 
 | Variable | Behaviour |
 | --- | --- |
 | `QLOO_API_KEY` | Server-only credential. If absent, Qloo is mock even when `QLOO_MODE=live`. |
-| `QLOO_BASE_URL` | Default `https://hackathon.api.qloo.com`; HTTPS only, no embedded credentials. |
+| `QLOO_BASE_URL` | The host your key was issued for. Unset or empty means `https://hackathon.api.qloo.com`, which only accepted hackathon keys. HTTPS only, no embedded credentials. |
 | `QLOO_MODE` | `mock` forces synthetic data; otherwise a supplied key selects live Qloo. |
 | `ANTHROPIC_API_KEY` | Server-only credential. If absent, the planner is deterministic. |
 | `LLM_MODE` | `mock` forces the deterministic planner; otherwise a supplied key selects the live model. |
@@ -104,8 +130,8 @@ The live loop uses the non-beta Anthropic SDK `client.messages.create`, `claude-
 - Both limiters use the same hashed client key: IPv4 hashes are unchanged; IPv6 addresses are grouped and hashed by their canonical /64 prefix. Each limiter table holds at most 10,000 keys. When full, it evicts the oldest inserted entry and admits the new key instead of locking out new visitors. Eviction also discards that key's retained counts.
 - Proxy requirement: replace `X-Forwarded-For` with the trusted client address. Accepting arbitrary forwarded headers permits bypassing the IP limit. Without that header, requests share one bucket.
 - Private memory-only caches: 500 provider responses and 100 completed scenarios, bounded LRU with a 24-hour TTL. Keys include endpoint/parameters or normalized scenario, mode, sources and resolutions. Next's HTTP cache is bypassed; API results are `no-store`.
-- Qloo: 15-second timeout per HTTP attempt, starting after the queue. On HTTP 429, wait for the numeric `x-second-ratelimit-reset` in seconds (default 1 for missing/invalid values, clamped to 1–5 seconds), then retry at most twice. HTTP 5xx keeps one retry after 300 ms. Network errors and per-attempt timeouts share one additional retry after 300 ms; a caller abort is never retried. All retry waits honour cancellation and all retry attempts pass through the gate. Provider errors omit raw response bodies. No automatic fallback or undocumented endpoint is tried.
-- Each rescue has a 50-second deadline, including body reading. Identical concurrent requests share a run that continues while any waiting client remains connected. Each disconnected client stops waiting independently. The shared run aborts when all waiting clients disconnect or the original 50-second deadline is reached; later clients do not extend it. `maxDuration=60` documents the hosting budget. Live model work has a 40-second budget; timeout, provider error, refusal, output limit or unfinished work switches to the fixed-rule planner using the same scenario, hard filters and Qloo evidence. These responses say `llm: "fallback"`, retain model timings, show a calm notice and are not cached as scenario results. Qloo name-lookup failures are isolated per act: failed acts remain unresolved and are never scored, offered as replacements or promoted. Continuing runs include one disclaimer with the failure count and up to five scenario-spelled names (then "and N more"), record the partial failure and count in the `resolve_acts` trace parameters, and are not cached as scenario results. Only a failed cancelled-act lookup or failure of every lookup returns HTTP 502 with error code `provider`, the collected trace and the message "Qloo could not be reached for this run. Please try again in a minute." Synthetic data never replaces live Qloo. Comparing two sequential runs can take up to roughly 100 seconds. Input values remain available after a failure.
+- Qloo: 15-second timeout per HTTP attempt, starting after the queue. On HTTP 429, wait for the numeric `x-second-ratelimit-reset` in seconds (default 1 for missing/invalid values, clamped to 1–5 seconds), then retry at most twice. HTTP 5xx keeps one retry after 300 ms. Network errors and per-attempt timeouts share one additional retry after 300 ms; a caller abort is never retried. All retry waits honour cancellation and all retry attempts pass through the gate. Provider errors omit raw response bodies. A refused key (HTTP 401 or 403) on the cancelled act or on every name returns HTTP 200 with fixed-rule plans, no audience evidence and no model call; the trace records `reason: "qloo_key"`. No undocumented endpoint is tried.
+- Each rescue has a 50-second deadline, including body reading. Identical concurrent requests share a run that continues while any waiting client remains connected. Each disconnected client stops waiting independently. The shared run aborts when all waiting clients disconnect or the original 50-second deadline is reached; later clients do not extend it. `maxDuration=60` documents the hosting budget. Live model work has a 40-second budget; timeout, provider error, refusal, output limit or unfinished work switches to the fixed-rule planner using the same scenario, hard filters and Qloo evidence. These responses say `llm: "fallback"`, retain model timings, show a calm notice and are not cached as scenario results. Qloo name-lookup failures are isolated per act: failed acts remain unresolved and are never scored, offered as replacements or promoted. Continuing runs include one disclaimer with the failure count and up to five scenario-spelled names (then "and N more"), record the partial failure and count in the `resolve_acts` trace parameters, and are not cached as scenario results. Apart from a refused key, only a failed cancelled-act lookup or failure of every lookup returns HTTP 502 with error code `provider`, the collected trace and the message "Qloo could not be reached for this run. Please try again in a minute." Synthetic data never replaces live Qloo. Comparing two sequential runs can take up to roughly 100 seconds. Input values remain available after a failure.
 - Limits and caches reset on restart and are not shared across instances. On a serverless host each instance keeps its own counters and cache, so the daily limit applies per instance and a repeated scenario is not guaranteed to hit the cache. They are not a distributed or account-wide spending ceiling; the hard ceiling is the model account's own credit balance or spend limit, and a failed model call (including an exhausted balance) falls back to fixed-rule plans.
 
 ## Data handling
@@ -130,7 +156,7 @@ Inputs, provider output and model text are untrusted data. Tool validation limit
 1. **Problem and user:** the opening sections identify the cancelled-slot decision and the festival staff responsible.
 2. **Qloo's role:** the workflow and endpoint table show how identity, two-audience rankings and regional context support that decision.
 3. **Inspectability:** the synthetic worked path and expandable trace connect selected entities and request parameters to the resulting plans, with IDs shortened.
-4. **Demonstration:** the hosted demo at https://lineup-rescue.vercel.app runs on live Qloo data without a login; submission screenshots are taken there and show no credentials or personal data. The local walkthrough runs without credentials on synthetic data.
+4. **Demonstration:** during judging the hosted demo at https://lineup-rescue.vercel.app ran on live Qloo data and a live model. It now runs on sample data, like the local walkthrough, without credentials or a login.
 5. **Reproduction:** clean-install commands, configuration and offline checks appear here and in the lockfile.
 6. **Boundaries:** the limitations above distinguish taste evidence, operational assumptions and conclusions the tool cannot support.
 

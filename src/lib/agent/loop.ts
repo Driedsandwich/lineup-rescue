@@ -105,14 +105,17 @@ export async function runAgent(request: RescueRequest, signal: AbortSignal, opti
     const ctx = new ToolContext(request, createQloo(), signal, trace);
     signal.throwIfAborted();
     if (request.mode === "qloo") {
-      const qlooLimit = ctx.qloo.source === "live" ? options.reserveQloo?.() : undefined;
-      if (qlooLimit) {
+      // No audience data: assemble ungrounded fixed-rule plans, without a model call, and say why.
+      const withoutAudience = async (params: Record<string, string>, fallbackReason: string) => {
         const baseline = new ToolContext({ ...request, mode: "baseline" }, ctx.qloo, signal, trace);
-        trace.push({ tool: "fallback", params: { reason: "qloo_limit", sub_reason: qlooLimit }, status: "ok", result_count: 0, ms: 0 });
-        const result = await finalise(baseline, await mockPlan(baseline), { llm: "fallback", fallbackReason: qlooLimit === "daily_budget" ? "qloo_daily_budget" : "qloo_limit" });
+        trace.push({ tool: "fallback", params, status: "ok", result_count: 0, ms: 0 });
+        const result = await finalise(baseline, await mockPlan(baseline), { llm: "fallback", fallbackReason });
         return { ...result, mode: request.mode };
-      }
+      };
+      const qlooLimit = ctx.qloo.source === "live" ? options.reserveQloo?.() : undefined;
+      if (qlooLimit) return await withoutAudience({ reason: "qloo_limit", sub_reason: qlooLimit }, qlooLimit === "daily_budget" ? "qloo_daily_budget" : "qloo_limit");
       const result = await ctx.execute("resolve_acts", { names: [...ctx.names] }, "server");
+      if (result.status === "error" && ctx.keyRejected) return await withoutAudience({ reason: "qloo_key" }, "qloo_key");
       if (result.status === "error") throw new AgentError("provider", "Qloo could not be reached for this run. Please try again in a minute.");
     }
     if (!options.send && llmMode() === "mock") return await finalise(ctx, await mockPlan(ctx));
