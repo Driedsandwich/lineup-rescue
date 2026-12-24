@@ -38,12 +38,13 @@ beforeEach(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-async function harness(failed: Set<string>, failure: "timeout" | "network" | "http" = "network") {
+async function harness(failed: Set<string>, failure: "timeout" | "network" | "http" | 401 | 403 = "network") {
   const transport = vi.fn<typeof fetch>().mockImplementation(async (raw, init) => {
     const url = new URL(String(raw));
     if (url.pathname === "/search") {
       const name = url.searchParams.get("query")!;
       if (failed.has(name)) {
+        if (typeof failure === "number") return new Response(null, { status: failure });
         if (failure === "http") return new Response(null, { status: 503 });
         if (failure === "network") throw new TypeError("Synthetic network failure");
         const signal = init!.signal!;
@@ -176,4 +177,36 @@ it("returns HTTP 502 when every lookup fails after retries", async () => {
   expect(body.trace[0]).toMatchObject({ tool: "resolve_acts", status: "error", params: { resolution_status: "failed", lookup_failed_count: names.length } });
   for (const name of names) expect(h.searches(name)).toHaveLength(2);
   expect(send).not.toHaveBeenCalled();
+});
+
+it.each([401, 403] as const)("returns labelled fixed-rule plans, uncached, when Qloo answers %s to the key", async status => {
+  const names = [scenario.cancelled_act.name, ...scenario.lineup.map(act => act.name), ...scenario.candidates.map(act => act.name)];
+  const h = await harness(new Set(names), status);
+  const run = h.post();
+  await vi.advanceTimersByTimeAsync(3_000);
+  const response = await run;
+  expect(response.status).toBe(200);
+  const body = responseSchema.parse(await response.json());
+  expect(body.mode).toBe("qloo");
+  expect(body.llm).toBe("fallback");
+  expect(body.plans.length).toBeGreaterThan(0);
+  expect(JSON.stringify(body.plans)).toContain("no audience data");
+  expect(JSON.stringify(body.plans)).not.toMatch(/affinity \d/);
+  expect(body.not_in_catalog).toEqual([]);
+  expect(body.trace).toContainEqual({ tool: "fallback", params: { reason: "qloo_key" }, status: "ok", result_count: 0, ms: 0 });
+  expect(body.disclaimers.some(text => text.includes("Qloo did not accept this server's API key"))).toBe(true);
+  expect(body.disclaimers.some(text => text.startsWith("Qloo could not be reached"))).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+  for (const name of names) expect(h.searches(name)).toHaveLength(1);
+  const again = h.post();
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect((await again).headers.get("X-Result-Cache")).toBe("miss");
+});
+
+it("treats an empty QLOO_BASE_URL as unset", async () => {
+  vi.stubEnv("QLOO_API_KEY", "synthetic"); vi.stubEnv("QLOO_MODE", ""); vi.stubEnv("QLOO_BASE_URL", "");
+  try {
+    const { createQloo } = await import("../src/lib/qloo");
+    expect(createQloo().source).toBe("live");
+  } finally { vi.unstubAllEnvs(); }
 });

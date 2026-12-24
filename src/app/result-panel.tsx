@@ -1,5 +1,5 @@
 import type { RescueResponse } from "../lib/contracts";
-import { comparePlans, evidenceValue } from "../lib/presentation";
+import { audienceSource, comparePlans, evidenceValue } from "../lib/presentation";
 
 type Props = { result: RescueResponse; cancelledActName: string; differences: ReturnType<typeof comparePlans>; busy: boolean; pendingChoices: boolean; resolutions: Record<string, string>; choose: (name: string, id: string) => void; rerun: () => void };
 
@@ -15,15 +15,18 @@ export function EvidenceMeter({ label, text, baseline }: { label: string; text: 
 
 export default function ResultPanel({ result, cancelledActName, differences, busy, pendingChoices, resolutions, choose, rerun }: Props) {
   const baseline = result.mode === "baseline";
+  const source = baseline ? "none" : audienceSource(result);
+  const keyRejected = result.trace.some(row => row.tool === "fallback" && row.params.reason === "qloo_key");
   const cancelledNotice = baseline ? undefined
     : result.needs_input.some(act => act.name === cancelledActName.trim()) ? "Choose the catalog match for the cancelled act above, then re-run."
     : result.not_in_catalog.includes(cancelledActName.trim()) ? "The cancelled act was not found in Qloo's catalog, so its audience cannot be compared. Check the spelling or try another act."
     : undefined;
   return <section className={`result ${baseline ? "baseline" : "grounded"}`} aria-label={baseline ? "LLM-only result" : "Qloo rescue result"}>
-    <header className="result-heading"><div className="split"><span className="eyebrow">{baseline ? "The control" : "The grounded route"}</span><span className={`chip ${baseline ? "warning" : "good"}`}>{baseline ? "No audience evidence" : result.data_source === "mock" ? "Synthetic evidence" : "Qloo evidence"}</span></div><h3>{baseline ? "LLM-only" : "Rescue with Qloo"}</h3><p>{baseline ? "Same inputs. Qloo tools removed." : "Feasibility first. Audience fit next."}</p><small className="mono">{baseline ? "Catalog not checked" : `Taste source / ${result.data_source}`} · Planner / {result.llm}</small></header>
+    <header className="result-heading"><div className="split"><span className="eyebrow">{baseline ? "The control" : source === "none" ? "Fixed rules only" : "The grounded route"}</span><span className={`chip ${source === "none" ? "warning" : "good"}`}>{source === "none" ? "No audience evidence" : source === "mock" ? "Synthetic evidence" : "Qloo evidence"}</span></div><h3>{baseline ? "LLM-only" : "Rescue with Qloo"}</h3><p>{baseline ? "Same inputs. Qloo tools removed." : "Feasibility first. Audience fit next."}</p><small className="mono">{baseline ? "Catalog not checked" : `Taste source / ${source}`} · Planner / {result.llm}</small></header>
     <div className="result-context">
-    {result.llm === "fallback" && <p className="notice" role="status"><strong>Plans assembled with fixed rules.</strong> {result.disclaimers.find(text => text.includes("These plans were assembled by fixed rules"))} You can run again to try for a model answer.</p>}
+    {result.llm === "fallback" && <p className="notice" role="status"><strong>Plans assembled with fixed rules.</strong> {result.disclaimers.find(text => text.includes("These plans were assembled by fixed rules"))}{!keyRejected && " You can run again to try for a model answer."}</p>}
     {!baseline && result.data_source === "mock" && <p className="sample-label">Sample data · invented affinities, not live measurements.</p>}
+    {baseline && result.llm === "mock" && <p className="sample-label">Sample planner · fixed rules stand in for the language model. This is not a live model comparison.</p>}
     {pendingChoices && <p className="notice">Selections changed. These plans belong to the previous run. Re-run to apply your choices before comparing.</p>}
     {!!result.needs_input.length && <div className="attention"><span className="chip warning">Needs input</span><h4>Which act do you mean?</h4><p>Choose a catalog match for each name. Unresolved acts are not scored.</p>
       {result.needs_input.map(act => <fieldset disabled={busy} className="resolution" key={act.name}><legend>{act.name}</legend>{act.options.map(option => <label className="choice" key={option.entity_id}><input type="radio" name={`resolution-${act.name}`} value={option.entity_id} checked={resolutions[act.name] === option.entity_id} onChange={() => choose(act.name, option.entity_id)} /><span>{option.label}<small className="mono">{option.entity_id}</small></span></label>)}</fieldset>)}

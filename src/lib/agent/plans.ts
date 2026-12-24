@@ -19,6 +19,7 @@ export function envelope(ctx: ToolContext, plans: Plan[], llm: RescueResponse["l
   const lookupNotice = failed.length ? [`Qloo could not be reached for ${failed.length} ${failed.length === 1 ? "act" : "acts"} in this run (${failed.slice(0, 5).join(", ")}${failed.length > 5 ? ` and ${failed.length - 5} more` : ""}); they were not scored.`] : [];
   const fallbackNotice = fallbackReason === "qloo_limit" ? "Audience data was not fetched because of high request volume from this address. These plans use fixed rules only."
     : fallbackReason === "qloo_daily_budget" ? "Audience data was not fetched because this server reached its daily Qloo request budget. These plans use fixed rules only."
+    : fallbackReason === "qloo_key" ? "Audience data was not fetched because Qloo did not accept this server's API key. The operator should check QLOO_API_KEY and QLOO_BASE_URL. These plans use fixed rules only."
     : fallbackReason === "ip_limit" ? "Per-IP usage limit for the language model reached."
     : fallbackReason === "daily_cap" ? "Daily usage limit for the language model reached on this server."
     : fallbackReason === "deadline" ? "The language model time budget was reached."

@@ -9,6 +9,13 @@ export function plannerLabel(status: ProviderStatus, used?: RescueResponse["llm"
   if (used === "live") return "live LLM";
   return (used ?? status.llm) === "mock" ? "deterministic sample" : "live LLM, fixed rules as backup";
 }
+/** Where the audience evidence in a result came from. "none" when Qloo was skipped or refused the key. */
+export function audienceSource(result: Pick<RescueResponse, "data_source" | "trace">): "live" | "mock" | "none" {
+  return result.trace.some(row => row.tool === "fallback" && ["qloo_limit", "qloo_key"].includes(String(row.params.reason))) ? "none" : result.data_source;
+}
+export function privacyNote(llm: ProviderStatus["llm"]): string {
+  return `Public act names only. No personal data. ${llm === "live" ? "Notes go to the live language model, never to Qloo." : "No language model is connected; notes stay on this server."} Nothing is booked, sent or published.`;
+}
 export function sampleForMode(mode: ProviderStatus["qloo"]): Scenario {
   return structuredClone(mode === "live" ? liveSample : sample);
 }

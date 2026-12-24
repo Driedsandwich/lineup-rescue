@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { comparePlans, evidenceValue, recoveryAdvice, rescuePayload, runningOrder, sampleForMode, plannerLabel } from "../src/lib/presentation";
+import { comparePlans, evidenceValue, recoveryAdvice, rescuePayload, runningOrder, sampleForMode, plannerLabel, audienceSource, privacyNote } from "../src/lib/presentation";
 import { requestRescue } from "../src/lib/rescue-client";
 import { requestSchema, scenarioSchema, type Plan } from "../src/lib/contracts";
 import { POST } from "../src/app/api/rescue/route";
@@ -104,5 +104,20 @@ describe("plannerLabel", () => {
     expect(plannerLabel({ qloo: "live", llm: "live" }, "live")).toBe("live LLM");
     expect(plannerLabel({ qloo: "live", llm: "live" }, "fallback")).toBe("fixed rules (LLM plan not used)");
     expect(plannerLabel({ qloo: "live", llm: "live" }, "mock")).toBe("deterministic sample");
+  });
+});
+
+describe("labels that must match what actually ran", () => {
+  const row = (reason: string) => ({ tool: "fallback", params: { reason }, status: "ok" as const, result_count: 0, ms: 0 });
+  it("does not call a result Qloo evidence when no audience data was fetched", () => {
+    expect(audienceSource({ data_source: "live", trace: [row("qloo_key")] })).toBe("none");
+    expect(audienceSource({ data_source: "live", trace: [row("qloo_limit")] })).toBe("none");
+    expect(audienceSource({ data_source: "live", trace: [row("provider")] })).toBe("live");
+    expect(audienceSource({ data_source: "mock", trace: [] })).toBe("mock");
+  });
+  it("says notes reach a language model only when one is configured", () => {
+    expect(privacyNote("live")).toContain("Notes go to the live language model, never to Qloo.");
+    expect(privacyNote("mock")).toContain("No language model is connected");
+    expect(privacyNote("mock")).not.toContain("go to the live language model");
   });
 });
