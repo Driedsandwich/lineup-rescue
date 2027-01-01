@@ -210,3 +210,27 @@ it("treats an empty QLOO_BASE_URL as unset", async () => {
     expect(createQloo().source).toBe("live");
   } finally { vi.unstubAllEnvs(); }
 });
+
+it("does not treat a missing results field as a cached catalog miss for the cancelled act", async () => {
+  const h = await harness(new Set());
+  const name = scenario.cancelled_act.name;
+  const respond = h.transport.getMockImplementation()!;
+  h.transport.mockImplementation(async (raw, init) => {
+    if (new URL(String(raw)).searchParams.get("query") === name) return Response.json({});
+    return respond(raw, init);
+  });
+  const first = h.post();
+  await vi.advanceTimersByTimeAsync(3_000);
+  const failure = await first;
+  expect(failure.status).toBe(502);
+  expect((await failure.json()).error).toBe("provider");
+  expect(send).not.toHaveBeenCalled();
+
+  h.transport.mockImplementation(respond);
+  const retry = h.post();
+  await vi.advanceTimersByTimeAsync(3_000);
+  const recovered = await retry;
+  expect(recovered.status).toBe(200);
+  expect(h.searches(name)).toHaveLength(2);
+  expect(responseSchema.parse(await recovered.json()).plans).toHaveLength(2);
+});
