@@ -59,6 +59,8 @@ export class QlooClient implements Qloo {
             }
             combined.throwIfAborted();
             if (!body || typeof body !== "object" || (body as { success?: boolean }).success === false) throw new QlooError("parse");
+            // A missing result set is a provider failure, not a cacheable empty search.
+            if (!("results" in body) || body.results == null) throw new QlooError("parse");
             return { body };
           } catch (error) {
             if (error instanceof QlooError) throw error;

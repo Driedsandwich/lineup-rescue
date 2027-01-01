@@ -115,3 +115,11 @@ it("labels a sample run and a rejected Qloo key as what they are", async () => {
   expect(html).not.toContain("Qloo evidence</span>");
   expect(html).not.toContain("run again to try for a model answer");
 });
+
+it("keeps a missing cancelled-audience score unknown even when the fill has a score", () => {
+  const text = "Promoted act: No affinity data available; Fill act filling Promoted act's slot: Qloo affinity 0.820 (not a probability)";
+  const html = renderToStaticMarkup(createElement(EvidenceMeter, { label: "Cancelled act’s audience", text, baseline: false }));
+  expect(html).toContain("Qloo affinity 0.820");
+  expect(html).not.toContain("<meter");
+  expect(html).toContain("UNKNOWN");
+});

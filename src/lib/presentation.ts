@@ -50,8 +50,9 @@ export function recoveryAdvice(status: number, retryAfter: string | null, code?:
 
 /** Evidence remains text-owned by the server; only a present, bounded affinity gets a meter. */
 export function evidenceValue(text: string): number | null {
-  const match = text.match(/(?:Qloo affinity|Synthetic pseudo-affinity) (-?\d+(?:\.\d+)?)/);
-  if (!match) return null;
+  // A promotion's second metric belongs to the fill, not the cancelled slot.
+  const match = text.match(/No affinity data available|(?:Qloo affinity|Synthetic pseudo-affinity) (-?\d+(?:\.\d+)?)/);
+  if (!match?.[1]) return null;
   const value = Number(match[1]);
   return value >= 0 && value <= 1 ? value : null;
 }
